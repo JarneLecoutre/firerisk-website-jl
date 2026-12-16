@@ -1,0 +1,40 @@
+name: Sync Team Member from Power Automate
+
+on:
+  repository_dispatch:
+    types: [sync-team-member]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  create-profile-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Write Markdown and Image files
+        env:
+          SLUG: ${{ github.event.client_payload.slug }}
+          MARKDOWN: ${{ github.event.client_payload.markdown }}
+          PHOTO_EXT: ${{ github.event.client_payload.photo_ext }}
+          PHOTO_B64: ${{ github.event.client_payload.photo_base64 }}
+        run: |
+          mkdir -p src/content/team
+          printf '%s\n' "$MARKDOWN" > "src/content/team/${SLUG}.md"
+
+          if [ -n "$PHOTO_B64" ] && [ -n "$PHOTO_EXT" ]; then
+            mkdir -p public/images/team
+            printf '%s' "$PHOTO_B64" | base64 -d > "public/images/team/${SLUG}.${PHOTO_EXT}"
+          fi
+
+      - name: Create Pull Request for Approval
+        uses: peter-evans/create-pull-request@v7
+        with:
+          commit-message: "Update team profile: ${{ github.event.client_payload.slug }}"
+          branch: "team-sync/${{ github.event.client_payload.slug }}"
+          delete-branch: true
+          title: "Team profile update: ${{ github.event.client_payload.slug }}"
+          body: "Automated profile sync from Microsoft Lists. Review the Markdown and photo, then merge to publish."
